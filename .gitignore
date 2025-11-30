@@ -1,0 +1,37 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# UV lock files
+mcp_client/uv.lock
+examples/dmcc/uv.lock
+uv.lock
+
+node_modules/
+package-lock.json
+
+.DS_Store
+
+.vite
+
+# Transcript files
+.transcripts/
+.batches/
+
+solutions/
+
+.claude
+*.swp
+*.swo
+*.un~
+
+# secrets
+.env
+
