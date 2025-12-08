@@ -15,8 +15,10 @@ echo "Starting claude-sandbox..."
 echo "  Workspace: $WORKSPACE_PATH"
 echo "  Firewall:  $FIREWALL"
 
-# Build docker run command
-# Key: mount $PWD at $PWD so paths match inside and outside
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+
+# Base docker args (without --user, that's handled per-mode)
 DOCKER_ARGS=(
     -it
     --rm
@@ -26,8 +28,9 @@ DOCKER_ARGS=(
     -w "$WORKSPACE_PATH"
     # Set HOME to /home/ubuntu (matches container user)
     -e HOME=/home/ubuntu
-    # Run as host user's UID/GID for file permission compatibility
-    --user "$(id -u):$(id -g)"
+    # Pass through host UID/GID for the entrypoint script
+    -e HOST_UID="$HOST_UID"
+    -e HOST_GID="$HOST_GID"
     # Container name based on directory
     --name "claude-$(basename "$WORKSPACE_PATH")"
     # Mount Claude config
@@ -37,6 +40,8 @@ DOCKER_ARGS=(
     -v "$HOME/.gitconfig:/home/ubuntu/.gitconfig:ro"
     # Mount bashrc for your aliases/functions
     -v "$HOME/.bashrc:/home/ubuntu/.bashrc:ro"
+    # Mount vimrc
+    -v "$HOME/.vimrc:/home/ubuntu/.vimrc:ro"
     # Persist bash history and logs
     -v "$HOME/.bash_eternal_history:/home/ubuntu/.bash_eternal_history"
     -v "$HOME/.bash_extended_log:/home/ubuntu/.bash_extended_log"
@@ -46,11 +51,15 @@ DOCKER_ARGS=(
 
 if [ "$FIREWALL" = "true" ]; then
     echo "Initializing firewall..."
-    docker run "${DOCKER_ARGS[@]}" "$IMAGE_NAME" bash -c '
-        sudo /usr/local/bin/init-firewall.sh
-        exec bash
-    '
+    # Start as root to set up firewall, then drop to host UID
+    docker run "${DOCKER_ARGS[@]}" "$IMAGE_NAME" bash -c "
+        # Set up firewall as root
+        /usr/local/bin/init-firewall.sh
+
+        # Drop to host user's UID/GID
+        exec setpriv --reuid=$HOST_UID --regid=$HOST_GID --init-groups bash
+    "
 else
     echo "Firewall disabled (CLAUDE_SANDBOX_FIREWALL=false)"
-    docker run "${DOCKER_ARGS[@]}" "$IMAGE_NAME" bash
+    docker run "${DOCKER_ARGS[@]}" --user "$HOST_UID:$HOST_GID" "$IMAGE_NAME" bash
 fi
